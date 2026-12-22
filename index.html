@@ -247,6 +247,43 @@
       text-align: center;
     }
 
+    /* Pular música nas Rapidinhas */
+    .music-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+    }
+
+    .skip-btn {
+      display: none;
+      background: none;
+      border: 1px solid rgba(220, 120, 120, 0.4);
+      color: rgba(245, 230, 211, 0.75);
+      font-size: 1.1rem;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s;
+    }
+
+    .skip-btn:hover {
+      border-color: #dc7878;
+      color: #f5e6d3;
+      background: rgba(220, 120, 120, 0.1);
+    }
+
+    #musica-nome {
+      display: none;
+      font-size: 0.8rem;
+      color: rgba(245, 230, 211, 0.45);
+      text-align: center;
+      letter-spacing: 0.04em;
+      margin-top: -1.2rem;
+    }
+
     #music-btn.playing .btn-icon {
       animation: spin-slow 3s linear infinite;
     }
@@ -430,10 +467,15 @@
     <div id="btn-rapidinhas-wrap"></div>
     <div class="choice-btns" id="choice-btns"></div>
 
-    <button id="music-btn" onclick="toggleMusic()">
-      <span class="btn-icon">🎵</span>
-      <span id="btn-text">Pausar</span>
-    </button>
+    <div class="music-controls">
+      <button class="skip-btn" id="btn-anterior" onclick="musicaAnterior()" aria-label="Música anterior">⏮</button>
+      <button id="music-btn" onclick="toggleMusic()">
+        <span class="btn-icon">🎵</span>
+        <span id="btn-text">Pausar</span>
+      </button>
+      <button class="skip-btn" id="btn-proxima" onclick="musicaProxima()" aria-label="Próxima música">⏭</button>
+    </div>
+    <p id="musica-nome"></p>
     <p id="music-erro">Não consegui carregar a música 🎵</p>
 
     <div class="letter" id="letter"></div>
@@ -556,11 +598,21 @@
     let playlistIndex = 0;
     let audioP = null;
 
+    const btnAnterior = document.getElementById('btn-anterior');
+    const btnProxima  = document.getElementById('btn-proxima');
+    const musicaNome  = document.getElementById('musica-nome');
+
+    // "musicas/radiohead-fake-plastic-trees.mp3" -> "radiohead fake plastic trees"
+    const nomeDaMusica = src => decodeURIComponent(src.split('/').pop())
+      .replace(/\.mp3$/i, '').replace(/[-_]+/g, ' ').trim();
+
     function tocarDaPlaylist(index) {
       if (audioP) audioP.pause();
       playlistIndex = index;
       audioP = criarAudio(playlistAtual[playlistIndex]);
       audioP.addEventListener('ended', proximaMusica);
+      musicErro.style.display = 'none';
+      musicaNome.textContent = '♪ ' + nomeDaMusica(playlistAtual[playlistIndex]);
       return audioP.play();
     }
 
@@ -568,6 +620,28 @@
       const proximo = (playlistIndex + 1) % playlistAtual.length;
       if (proximo === 0) playlistAtual = embaralhar(PLAYLIST);
       tocarDaPlaylist(proximo).catch(() => {});
+    }
+
+    // Botões ⏮ e ⏭: trocam a música e deixam o player tocando
+    function pular(index) {
+      musicBtn.classList.add('playing');
+      btnText.textContent = 'Pausar';
+      tocarDaPlaylist(index).catch(() => {
+        musicBtn.classList.remove('playing');
+        btnText.textContent = 'Tocar';
+      });
+    }
+
+    function musicaProxima() {
+      let proximo = playlistIndex + 1;
+      if (proximo >= playlistAtual.length) { playlistAtual = embaralhar(PLAYLIST); proximo = 0; }
+      pular(proximo);
+    }
+
+    function musicaAnterior() {
+      // Se já tocou mais de 3 segundos, volta ao começo da mesma música
+      if (audioP && audioP.currentTime > 3) { pular(playlistIndex); return; }
+      pular((playlistIndex - 1 + playlistAtual.length) % playlistAtual.length);
     }
 
     let currentIndex = -1;
@@ -624,6 +698,7 @@
       pensBox.style.display = 'none';
       pensBox.classList.remove('visible');
       musicBtn.style.display = 'none';
+      btnAnterior.style.display = btnProxima.style.display = musicaNome.style.display = 'none';
       document.querySelectorAll('.choice-btn, .btn-rapidinhas').forEach(b => b.classList.remove('active'));
     }
 
@@ -671,6 +746,8 @@
       musicBtn.classList.add('playing');
       btnText.textContent = 'Pausar';
       playlistAtual = embaralhar(PLAYLIST);
+      musicaNome.style.display = 'block';
+      if (PLAYLIST.length > 1) btnAnterior.style.display = btnProxima.style.display = 'flex';
       tocarDaPlaylist(0).catch(() => {
         musicBtn.classList.remove('playing');
         btnText.textContent = 'Tocar';
@@ -732,7 +809,7 @@
     }
 
     // Funções chamadas pelos onclick do HTML
-    Object.assign(window, { entrar, toggleMusic, navegarPensamento });
+    Object.assign(window, { entrar, toggleMusic, navegarPensamento, musicaAnterior, musicaProxima });
   </script>
 </body>
 </html>
