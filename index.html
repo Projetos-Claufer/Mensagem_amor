@@ -519,6 +519,17 @@
   const PENSAMENTOS = { textos: dados.pensamentos || [] };
   const PLAYLIST    = dados.playlist || [];
 
+  // Marquinhas de quem escreveu: 'eu' (painel) e 'voce' (página escrever.html).
+  // Só aparecem depois que quem recebe publicar a primeira coisa.
+  const SELOS = { eu: '💙', voce: '💗', ...(dados.selos || {}) };
+  const AUTORES_MUSICAS = dados.autores_musicas || {};
+  const temDoisAutores = [...CARTAS, ...PENSAMENTOS.textos].some(x => x.autor === 'voce')
+    || Object.values(AUTORES_MUSICAS).includes('voce');
+  const selo = autor => temDoisAutores ? (SELOS[autor || 'eu'] || '') : '';
+
+  // Textos vão para a página como texto puro (nada de HTML)
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 
     const musicBtn    = document.getElementById('music-btn');
     const btnText     = document.getElementById('btn-text');
@@ -582,7 +593,8 @@
     const btnPrev     = document.getElementById('btn-prev');
     const btnNext     = document.getElementById('btn-next');
 
-    const audios = CARTAS.map(c => criarAudio(c.musica, true));
+    // Carta sem música (opcional para quem recebe) não tem áudio
+    const audios = CARTAS.map(c => c.musica ? criarAudio(c.musica, true) : null);
 
     // Playlist embaralhada para pensamentos
     function embaralhar(arr) {
@@ -612,7 +624,8 @@
       audioP = criarAudio(playlistAtual[playlistIndex]);
       audioP.addEventListener('ended', proximaMusica);
       musicErro.style.display = 'none';
-      musicaNome.textContent = '♪ ' + nomeDaMusica(playlistAtual[playlistIndex]);
+      const src = playlistAtual[playlistIndex];
+      musicaNome.textContent = ['♪', nomeDaMusica(src), selo(AUTORES_MUSICAS[src])].filter(Boolean).join(' ');
       return audioP.play();
     }
 
@@ -666,7 +679,7 @@
     CARTAS.forEach((carta, i) => {
       const btn = document.createElement('button');
       btn.className = 'choice-btn';
-      btn.textContent = carta.nome;
+      btn.textContent = [selo(carta.autor), carta.nome].filter(Boolean).join(' ');
       btn.onclick = () => abrirCarta(i, btn);
       choiceBtns.appendChild(btn);
     });
@@ -690,7 +703,7 @@
 
     function pararTudo() {
       pararIntro();
-      audios.forEach(a => { a.pause(); a.currentTime = 0; });
+      audios.forEach(a => { if (a) { a.pause(); a.currentTime = 0; } });
       if (audioP) { audioP.pause(); audioP.currentTime = 0; }
       musicErro.style.display = 'none';
       letter.style.display = 'none';
@@ -711,10 +724,10 @@
       const carta = CARTAS[index];
 
       if (carta.imagem) {
-        letter.innerHTML = `<img src="${carta.imagem}" alt="${carta.nome}" class="carta-img" />`;
+        letter.innerHTML = `<img src="${esc(carta.imagem)}" alt="${esc(carta.nome)}" class="carta-img" />`;
       } else if (carta.texto) {
         letter.innerHTML = carta.texto.trim().split(/\n\s*\n/).map(p =>
-          `<p>${p.trim().replace(/\n/g, '<br>')}</p>`
+          `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`
         ).join('');
       } else {
         letter.innerHTML = '';
@@ -722,6 +735,8 @@
 
       letter.style.display = 'block';
       setTimeout(() => letter.classList.add('visible'), 50);
+
+      if (!audios[index]) return; // carta sem música
 
       musicBtn.style.display = 'flex';
       musicBtn.classList.add('playing');
@@ -770,9 +785,9 @@
           pensImg.removeAttribute('src');
           pensImg.hidden = true;
         }
-        pensTexto.innerHTML = (item.texto || '').replace(/\n/g, '<br>');
+        pensTexto.innerHTML = esc(item.texto || '').replace(/\n/g, '<br>');
         pensTexto.hidden = !item.texto;
-        pensData.textContent = formatarData(item.data);
+        pensData.textContent = [selo(item.autor), formatarData(item.data)].filter(Boolean).join(' ');
       };
 
       if (animar) {

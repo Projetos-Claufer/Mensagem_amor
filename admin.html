@@ -332,17 +332,17 @@ const nomeMusica = m => m.replace(/^musicas\//, '').replace(/\.mp3$/i, '');
 function renderListas() {
   const ordenados = [...conteudo.pensamentos].sort((a, b) => new Date(b.data) - new Date(a.data));
   $('r-lista').innerHTML = ordenados.map(p => `
-    <div class="item"><span>${p.imagem ? '📷 ' : ''}${(p.texto || '(só foto)').replace(/</g,'&lt;')}</span>
+    <div class="item"><span>${p.autor === 'voce' ? '💗 ' : ''}${p.imagem ? '📷 ' : ''}${(p.texto || '(só foto)').replace(/</g,'&lt;')}</span>
     <button title="Excluir" data-del-r="${p.data}">✕</button></div>`).join('');
   $('r-lista').querySelectorAll('[data-del-r]').forEach(b => b.onclick = () => excluir('pensamentos', x => x.data === b.dataset.delR, b));
 
   $('c-lista').innerHTML = conteudo.cartas.map((c, i) => `
-    <div class="item"><span>${c.imagem ? '📷 ' : ''}${c.nome.replace(/</g,'&lt;')}</span>
+    <div class="item"><span>${c.autor === 'voce' ? '💗 ' : ''}${c.imagem ? '📷 ' : ''}${c.nome.replace(/</g,'&lt;')}</span>
     <button title="Excluir" data-del-c="${i}">✕</button></div>`).join('');
   $('c-lista').querySelectorAll('[data-del-c]').forEach(b => b.onclick = () => excluir('cartas', (x, i) => i === +b.dataset.delC, b));
 
   $('m-lista').innerHTML = conteudo.playlist.map((m, i) => `
-    <div class="item"><span>${nomeMusica(m).replace(/</g,'&lt;')}</span>
+    <div class="item"><span>${(conteudo.autores_musicas || {})[m] === 'voce' ? '💗 ' : ''}${nomeMusica(m).replace(/</g,'&lt;')}</span>
     <button title="Remover da playlist" data-del-m="${i}">✕</button></div>`).join('');
   $('m-lista').querySelectorAll('[data-del-m]').forEach(b => b.onclick = () => excluir('playlist', (x, i) => i === +b.dataset.delM, b));
 

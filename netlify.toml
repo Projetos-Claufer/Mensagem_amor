@@ -1,0 +1,5 @@
+# Configuração da Netlify (só a API da página escrever.html).
+# O site em si continua no GitHub Pages.
+[build]
+  publish = "netlify/publico"
+  functions = "netlify/funcoes"
