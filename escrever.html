@@ -35,7 +35,9 @@
     }
     textarea { min-height: 140px; line-height: 1.6; resize: vertical; }
     input[type=file] { padding: 0.5rem; font-size: 0.9rem; }
-    #cfg-pin { font-size: 1.4rem; letter-spacing: 0.4em; text-align: center; }
+    #novo-pin-box { display: flex; flex-direction: column; gap: 0.9rem; border-top: 1px solid rgba(220,120,120,0.15); padding-top: 1rem; }
+    #novo-pin-box[hidden] { display: none; }
+    #cfg-pin, #novo-pin, #novo-pin2 { font-size: 1.4rem; letter-spacing: 0.4em; text-align: center; }
     .btn {
       background: linear-gradient(135deg, rgba(180,80,80,0.35), rgba(100,60,100,0.4));
       border: 1.5px solid rgba(220,120,120,0.7); color: #f5e6d3; font-family: inherit;
@@ -53,14 +55,16 @@
     .ou { text-align: center; font-size: 0.8rem; color: rgba(245,230,211,0.4); }
     h2 { font-size: 0.9rem; font-weight: normal; color: rgba(245,230,211,0.55); letter-spacing: 0.05em; margin-top: 0.4rem; }
     .lista { display: flex; flex-direction: column; gap: 0.5rem; }
-    .item { font-size: 0.85rem; color: rgba(245,230,211,0.7); border-top: 1px solid rgba(220,120,120,0.12);
-      padding-top: 0.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .item { display: flex; gap: 0.6rem; align-items: center; font-size: 0.85rem; color: rgba(245,230,211,0.7);
+      border-top: 1px solid rgba(220,120,120,0.12); padding-top: 0.5rem; }
+    .item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .item button { background: none; border: none; color: #dc7878; cursor: pointer; font-size: 1.1rem; }
   </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>Escrever 💗</h1>
-  <p class="sub">O que você publicar aqui aparece no site</p>
+  <h1>Escrever <span id="selo"></span></h1>
+  <p class="sub" id="sub">O que você publicar aqui aparece no site</p>
 
   <div class="tabs">
     <button class="tab active" data-tab="rapidinha">💌 Rapidinha</button>
@@ -117,11 +121,22 @@
 
   <!-- PIN -->
   <section id="sec-config">
-    <label>PIN
+    <label>PIN (ou código de convite, no primeiro acesso)
       <input id="cfg-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••" />
     </label>
-    <p class="hint">Digite o PIN que você recebeu. Ele fica salvo só neste celular.</p>
-    <button class="btn" id="cfg-salvar">Salvar e testar</button>
+    <p class="hint">Fica salvo só neste aparelho.</p>
+    <button class="btn" id="cfg-salvar">Entrar</button>
+
+    <div id="novo-pin-box" hidden>
+      <h2 id="novo-pin-titulo">Trocar PIN</h2>
+      <label>Novo PIN (6 a 10 números)
+        <input id="novo-pin" type="password" inputmode="numeric" autocomplete="new-password" />
+      </label>
+      <label>Repita o novo PIN
+        <input id="novo-pin2" type="password" inputmode="numeric" autocomplete="new-password" />
+      </label>
+      <button class="btn" id="novo-pin-salvar">Salvar novo PIN</button>
+    </div>
   </section>
 
   <p id="status"></p>
@@ -131,6 +146,8 @@
 <script>
 const API = 'https://mensagem-amor-api.netlify.app/api/';
 const PIN_KEY = 'love_escrever_pin';
+const AUTOR_KEY = 'love_escrever_autor';
+const SELOS = { eu: '💙', voce: '💗' };
 const $ = id => document.getElementById(id);
 const status = (msg, tipo = '') => { $('status').textContent = msg; $('status').className = tipo; };
 
@@ -141,7 +158,14 @@ if (doLink) {
   history.replaceState(null, '', location.pathname);
 }
 let pin = localStorage.getItem(PIN_KEY) || '';
+let autor = doLink ? '' : (localStorage.getItem(AUTOR_KEY) || '');
 $('cfg-pin').value = pin;
+
+function mostrarAutor() {
+  $('selo').textContent = SELOS[autor] || '';
+  $('sub').textContent = autor ? `Publicando com ${SELOS[autor]} · aparece no site` : 'O que você publicar aqui aparece no site';
+}
+mostrarAutor();
 
 // ───────────── Abas ─────────────
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
@@ -166,18 +190,55 @@ async function chamar(rota, corpo, tipo = 'application/json') {
   return j;
 }
 
+const aba = nome => document.querySelector(`[data-tab=${nome}]`).click();
+
+// Depois de conferir o PIN: guarda de quem é e, se ainda é o convite, pede um PIN novo
+function aplicarVerificacao(j) {
+  autor = j.autor;
+  localStorage.setItem(AUTOR_KEY, autor);
+  mostrarAutor(); carregarListas();
+  $('novo-pin-box').hidden = false;
+  $('novo-pin-titulo').textContent = j.provisorio ? 'Crie o seu PIN' : 'Trocar PIN';
+  if (j.provisorio) {
+    aba('config');
+    status('Primeiro acesso: crie o seu PIN abaixo. Só você vai saber.');
+  }
+  return j;
+}
+
 $('cfg-salvar').onclick = () => executar($('cfg-salvar'), async () => {
   pin = $('cfg-pin').value.trim();
   localStorage.setItem(PIN_KEY, pin);
-  status('Testando...');
-  await chamar('verificar', {});
-  status('Tudo certo! Já pode publicar 💗', 'ok');
-  setTimeout(() => document.querySelector('[data-tab=rapidinha]').click(), 1200);
+  status('Conferindo...');
+  const j = aplicarVerificacao(await chamar('verificar', {}));
+  if (!j.provisorio) {
+    status(`Tudo certo! Já pode publicar ${SELOS[autor]}`, 'ok');
+    setTimeout(() => aba('rapidinha'), 1200);
+  }
+});
+
+$('novo-pin-salvar').onclick = () => executar($('novo-pin-salvar'), async () => {
+  const novo = $('novo-pin').value.trim();
+  if (!/^\d{6,10}$/.test(novo)) throw new Error('o PIN precisa ter de 6 a 10 números');
+  if (novo !== $('novo-pin2').value.trim()) throw new Error('os dois PINs não são iguais');
+  status('Salvando...');
+  await chamar('trocar-pin', { novo });
+  pin = novo;
+  localStorage.setItem(PIN_KEY, pin);
+  $('cfg-pin').value = pin; $('novo-pin').value = ''; $('novo-pin2').value = '';
+  $('novo-pin-titulo').textContent = 'Trocar PIN';
+  status(`PIN salvo! Já pode publicar ${SELOS[autor]}`, 'ok');
+  setTimeout(() => aba('rapidinha'), 1500);
 });
 
 if (!pin) {
-  document.querySelector('[data-tab=config]').click();
-  status('Primeiro passo: digite o seu PIN.');
+  aba('config');
+  status('Primeiro passo: digite o seu PIN ou código de convite.');
+} else {
+  chamar('verificar', {}).then(aplicarVerificacao).catch(e => {
+    aba('config');
+    status('Erro: ' + e.message, 'erro');
+  });
 }
 
 // ───────────── Fotos ─────────────
@@ -220,6 +281,7 @@ async function executar(btn, fn) {
 }
 
 const AVISO = '\nAparece no site em cerca de 1 minuto.';
+const pronto = () => SELOS[autor] || '❤️';
 
 // ───────────── Rapidinha ─────────────
 $('r-pub').onclick = () => executar($('r-pub'), async () => {
@@ -230,7 +292,7 @@ $('r-pub').onclick = () => executar($('r-pub'), async () => {
   status('Publicando...');
   await chamar('rapidinha', corpo);
   $('r-texto').value = ''; $('r-foto').value = ''; $('r-preview').style.display = 'none';
-  status('Rapidinha publicada! 💗' + AVISO, 'ok');
+  status(`Rapidinha publicada! ${pronto()}` + AVISO, 'ok');
 });
 
 // ───────────── Carta ─────────────
@@ -243,7 +305,7 @@ $('c-pub').onclick = () => executar($('c-pub'), async () => {
   status('Publicando...');
   await chamar('carta', corpo);
   $('c-nome').value = ''; $('c-texto').value = ''; $('c-foto').value = ''; $('c-preview').style.display = 'none';
-  status('Carta publicada! 💗' + AVISO, 'ok');
+  status(`Carta publicada! ${pronto()}` + AVISO, 'ok');
 });
 
 // ───────────── Música (vai em partes de 4 MB) ─────────────
@@ -261,30 +323,46 @@ $('m-pub').onclick = () => executar($('m-pub'), async () => {
   status('Finalizando...');
   await chamar('musica/fim', { id, partes, nome: f.name });
   $('m-arquivo').value = '';
-  status('Música adicionada à playlist! 💗' + AVISO, 'ok');
+  status(`Música adicionada à playlist! ${pronto()}` + AVISO, 'ok');
 });
 
 // ───────────── O que já está publicado (lido do site) ─────────────
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const nomeMusica = m => decodeURIComponent(m.split('/').pop()).replace(/\.mp3$/i, '').replace(/[-_]+/g, ' ');
-const vazio = '<div class="item">Nada ainda.</div>';
+const vazio = '<div class="item"><span>Nada ainda.</span></div>';
+const linha = (texto, tipo, chave) => `<div class="item"><span>${texto}</span>
+  <button title="Apagar" data-tipo="${tipo}" data-chave="${esc(chave)}">✕</button></div>`;
 
-fetch('conteudo.json', { cache: 'no-store' }).then(r => r.json()).then(d => {
-  const minhas = (d.pensamentos || []).filter(p => p.autor === 'voce')
-    .sort((a, b) => new Date(b.data) - new Date(a.data));
-  $('r-lista').innerHTML = minhas.map(p =>
-    `<div class="item">${p.imagem ? '📷 ' : ''}${esc(p.texto || '(só foto)')}</div>`).join('') || vazio;
+function carregarListas() {
+  fetch('conteudo.json', { cache: 'no-store' }).then(r => r.json()).then(d => {
+    const meu = x => (x.autor || 'eu') === autor;
+    const autores = d.autores_musicas || {};
 
-  $('c-lista').innerHTML = (d.cartas || []).filter(c => c.autor === 'voce').map(c =>
-    `<div class="item">${c.imagem ? '📷 ' : ''}${esc(c.nome)}</div>`).join('') || vazio;
+    $('r-lista').innerHTML = (d.pensamentos || []).filter(meu)
+      .sort((a, b) => new Date(b.data) - new Date(a.data))
+      .map(p => linha(`${p.imagem ? '📷 ' : ''}${esc(p.texto || '(só foto)')}`, 'pensamentos', p.data)).join('') || vazio;
 
-  const autores = d.autores_musicas || {};
-  $('m-lista').innerHTML = (d.playlist || []).filter(m => autores[m] === 'voce').map(m =>
-    `<div class="item">${esc(nomeMusica(m))}</div>`).join('') || vazio;
+    $('c-lista').innerHTML = (d.cartas || []).filter(meu)
+      .map(c => linha(`${c.imagem ? '📷 ' : ''}${esc(c.nome)}`, 'cartas', c.nome)).join('') || vazio;
 
-  $('c-musica').innerHTML = '<option value="">Sem música</option>' + (d.playlist || []).map(m =>
-    `<option value="${esc(m)}">${esc(nomeMusica(m))}</option>`).join('');
-}).catch(() => {});
+    $('m-lista').innerHTML = (d.playlist || []).filter(m => (autores[m] || 'eu') === autor)
+      .map(m => linha(esc(nomeMusica(m)), 'playlist', m)).join('') || vazio;
+
+    $('c-musica').innerHTML = '<option value="">Sem música</option>' + (d.playlist || []).map(m =>
+      `<option value="${esc(m)}">${esc(nomeMusica(m))}</option>`).join('');
+
+    document.querySelectorAll('[data-tipo]').forEach(b => b.onclick = () => {
+      if (!confirm('Apagar do site?')) return;
+      executar(b, async () => {
+        status('Apagando...');
+        await chamar('apagar', { tipo: b.dataset.tipo, chave: b.dataset.chave });
+        b.parentElement.remove();
+        status('Apagado. Some do site em cerca de 1 minuto.', 'ok');
+      });
+    });
+  }).catch(() => {});
+}
+if (autor) carregarListas();
 </script>
 </body>
 </html>

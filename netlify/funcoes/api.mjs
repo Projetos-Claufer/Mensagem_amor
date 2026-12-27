@@ -6,7 +6,11 @@
 // no servidor (variável GITHUB_TOKEN), nunca no celular.
 //
 // Variáveis de ambiente na Netlify:
-//   PIN           código de quem recebe (obrigatório)
+//   PIN           convite de quem recebe -> publica como 'voce' (💗)
+//   PIN_EU        convite do dono do site -> publica como 'eu' (💙)
+// No 1º acesso cada um cria o próprio PIN (guardado como hash no
+// Netlify Blobs, chave "pins"); aí o convite deixa de valer.
+// Para voltar ao convite (PIN esquecido): apagar a chave "pins".
 //   GITHUB_TOKEN  token fine-grained, só Mensagem_amor, Contents: Read and write
 //   REPO          opcional (padrão Projetos-Claufer/Mensagem_amor)
 //   BRANCH        opcional (padrão main)
@@ -16,7 +20,6 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 const REPO   = process.env.REPO   || 'Projetos-Claufer/Mensagem_amor';
 const BRANCH = process.env.BRANCH || 'main';
-const AUTOR  = 'voce'; // marca tudo que vem desta página
 
 const ORIGENS = ['https://projetos-claufer.github.io', 'http://localhost:8000', 'http://127.0.0.1:8000'];
 
@@ -50,10 +53,26 @@ const responder = (req, status, obj) => new Response(JSON.stringify(obj), {
 
 // ───────────── PIN e limite de tentativas ─────────────
 const hash = s => createHash('sha256').update(String(s)).digest();
-function pinCorreto(pin) {
-  const esperado = process.env.PIN;
-  if (!esperado || !pin) return false;
-  return timingSafeEqual(hash(pin), hash(esperado));
+const CONVITE = { eu: 'PIN_EU', voce: 'PIN' };
+
+const lerPins = async store => (await store.get('pins', { type: 'json' })) || {};
+
+// Hash esperado de cada um: o PIN escolhido ou, se ainda não escolheu, o convite
+function esperado(pins, autor) {
+  if (pins[autor]) return Buffer.from(pins[autor], 'hex');
+  const convite = process.env[CONVITE[autor]];
+  return convite ? hash(convite) : null;
+}
+
+// Devolve quem está publicando pelo PIN, ou null se o PIN estiver errado
+function quemE(pin, pins) {
+  if (!pin) return null;
+  const h = hash(pin);
+  for (const autor of ['eu', 'voce']) {
+    const e = esperado(pins, autor);
+    if (e && timingSafeEqual(h, e)) return autor;
+  }
+  return null;
 }
 
 const chaveFalhas = () => 'falhas-' + new Date().toISOString().slice(0, 13); // uma por hora
@@ -152,13 +171,13 @@ async function lerJson(req) {
 }
 
 // ───────────── Rotas ─────────────
-async function rapidinha(req) {
+async function rapidinha(req, autor) {
   const corpo = await lerJson(req);
   const t = texto(corpo.texto, 3000, 'texto');
   const foto = decodificarFoto(corpo.foto);
   if (!t && !foto) throw new Erro(400, 'escreva um texto ou escolha uma foto');
 
-  const item = { data: agora(), autor: AUTOR };
+  const item = { data: agora(), autor };
   if (t) item.texto = t;
   if (foto) {
     item.imagem = `fotos/${carimbo()}-v.jpg`;
@@ -168,7 +187,7 @@ async function rapidinha(req) {
   return { ok: true };
 }
 
-async function carta(req) {
+async function carta(req, autor) {
   const corpo = await lerJson(req);
   const nome = texto(corpo.nome, 60, 'nome');
   const t = texto(corpo.texto, 20000, 'texto');
@@ -177,7 +196,7 @@ async function carta(req) {
   if (!nome) throw new Erro(400, 'dê um nome para a carta');
   if (!t && !foto) throw new Erro(400, 'escreva um texto ou escolha uma foto');
 
-  const nova = { nome, autor: AUTOR };
+  const nova = { nome, autor };
   if (foto) {
     nova.imagem = `fotos/${carimbo()}-${slug(nome)}.jpg`;
     await enviarArquivo(nova.imagem, foto, 'Adiciona foto de carta (escrever)');
@@ -203,7 +222,7 @@ async function musicaParte(req, store) {
   return { ok: true };
 }
 
-async function musicaFim(req, store) {
+async function musicaFim(req, store, autor) {
   const corpo = await lerJson(req);
   const id = String(corpo.id || '');
   const partes = Number(corpo.partes);
@@ -226,7 +245,7 @@ async function musicaFim(req, store) {
     await enviarArquivo(path, arquivo, `Adiciona música ${path} (escrever)`);
     await alterarConteudo(c => {
       c.playlist.push(path);
-      c.autores_musicas = { ...(c.autores_musicas || {}), [path]: AUTOR };
+      c.autores_musicas = { ...(c.autores_musicas || {}), [path]: autor };
     }, `Playlist (escrever): ${path}`);
     return { ok: true, path };
   } finally {
@@ -234,11 +253,44 @@ async function musicaFim(req, store) {
   }
 }
 
-async function verificar() {
+// Apaga um item, só se foi a mesma pessoa que publicou
+// (itens antigos sem autor são do dono do site)
+async function apagar(req, autor) {
+  const { tipo, chave } = await lerJson(req);
+  if (!['pensamentos', 'cartas', 'playlist'].includes(tipo) || typeof chave !== 'string' || !chave) throw new Erro(400, 'pedido inválido');
+  let achou = false;
+  await alterarConteudo(c => {
+    const autores = c.autores_musicas || {};
+    const ehMeu = {
+      pensamentos: x => x.data === chave && (x.autor || 'eu') === autor,
+      cartas:      x => x.nome === chave && (x.autor || 'eu') === autor,
+      playlist:    x => x === chave && (autores[x] || 'eu') === autor
+    }[tipo];
+    const antes = c[tipo].length;
+    c[tipo] = c[tipo].filter(x => !ehMeu(x));
+    achou = c[tipo].length < antes;
+    if (!achou) throw new Erro(404, 'não encontrei esse item entre os seus');
+    if (tipo === 'playlist' && c.autores_musicas) delete c.autores_musicas[chave];
+  }, `Remove item de ${tipo} (escrever)`);
+  return { ok: true };
+}
+
+async function trocarPin(req, store, autor, pins) {
+  const { novo } = await lerJson(req);
+  if (typeof novo !== 'string' || !/^\d{6,10}$/.test(novo)) throw new Erro(400, 'o PIN precisa ter de 6 a 10 números');
+  const outro = autor === 'eu' ? 'voce' : 'eu';
+  const e = esperado(pins, outro);
+  if (e && timingSafeEqual(hash(novo), e)) throw new Erro(400, 'escolha outro PIN');
+  if (Object.values(CONVITE).some(v => process.env[v] === novo)) throw new Erro(400, 'não use o código de convite, escolha outro PIN');
+  await store.setJSON('pins', { ...pins, [autor]: hash(novo).toString('hex') });
+  return { ok: true };
+}
+
+async function verificar(autor, pins) {
   const r = await gh(`conteudo.json?ref=${BRANCH}`);
   if (r.status === 401) throw new Erro(502, 'o token do GitHub no servidor é inválido ou expirou');
   if (!r.ok) throw new Erro(502, `o servidor não tem acesso ao repositório (HTTP ${r.status})`);
-  return { ok: true };
+  return { ok: true, autor, provisorio: !pins[autor] };
 }
 
 // ───────────── Entrada ─────────────
@@ -255,18 +307,22 @@ export default async (req, context) => {
     if ((falhas.ips[ip] || 0) >= MAX_FALHAS_IP || falhas.total >= MAX_FALHAS_TOTAL) {
       return responder(req, 429, { erro: 'muitas tentativas com PIN errado, tente de novo em 1 hora' });
     }
-    if (!pinCorreto(req.headers.get('x-pin'))) {
+    const pins = await lerPins(store);
+    const autor = quemE(req.headers.get('x-pin'), pins);
+    if (!autor) {
       await registrarFalha(store, falhas, ip);
       return responder(req, 401, { erro: 'PIN incorreto' });
     }
 
     let resultado;
     switch (rota) {
-      case 'verificar':     resultado = await verificar(); break;
-      case 'rapidinha':     resultado = await rapidinha(req); break;
-      case 'carta':         resultado = await carta(req); break;
+      case 'verificar':     resultado = await verificar(autor, pins); break;
+      case 'trocar-pin':    resultado = await trocarPin(req, store, autor, pins); break;
+      case 'rapidinha':     resultado = await rapidinha(req, autor); break;
+      case 'carta':         resultado = await carta(req, autor); break;
       case 'musica/parte':  resultado = await musicaParte(req, store); break;
-      case 'musica/fim':    resultado = await musicaFim(req, store); break;
+      case 'musica/fim':    resultado = await musicaFim(req, store, autor); break;
+      case 'apagar':        resultado = await apagar(req, autor); break;
       default: return responder(req, 404, { erro: 'rota desconhecida' });
     }
     return responder(req, 200, resultado);
