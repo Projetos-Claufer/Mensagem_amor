@@ -68,7 +68,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: flex-start;
-      padding: 2rem 1.5rem 4rem;
+      padding: 2rem 1.5rem 8rem; /* espaço para rolar acima do botão ✍️ */
       overflow-x: hidden;
     }
 
@@ -490,7 +490,11 @@
       text-decoration: none;
       box-shadow: 0 0 14px rgba(220, 120, 120, 0.18);
       animation: balao-flutua 2.8s ease-in-out infinite;
+      transition: opacity 0.5s ease;
     }
+
+    /* Com uma carta ou as Rapidinhas abertas, o balão some e fica só o ✍️ */
+    body.lendo .balao-escrever { opacity: 0; pointer-events: none; }
 
     /* Rabinho apontando para a mão */
     .balao-escrever::after {
@@ -585,13 +589,10 @@
   const PENSAMENTOS = { textos: dados.pensamentos || [] };
   const PLAYLIST    = dados.playlist || [];
 
-  // Marquinhas de quem escreveu: 'eu' (painel) e 'voce' (página escrever.html).
-  // Só aparecem depois que quem recebe publicar a primeira coisa.
+  // Marquinhas de quem escreveu: 💙 'eu' e 💗 'voce' (itens sem autor são 💙)
   const SELOS = { eu: '💙', voce: '💗', ...(dados.selos || {}) };
   const AUTORES_MUSICAS = dados.autores_musicas || {};
-  const temDoisAutores = [...CARTAS, ...PENSAMENTOS.textos].some(x => x.autor === 'voce')
-    || Object.values(AUTORES_MUSICAS).includes('voce');
-  const selo = autor => temDoisAutores ? (SELOS[autor || 'eu'] || '') : '';
+  const selo = autor => SELOS[autor || 'eu'] || '';
 
   // Textos vão para a página como texto puro (nada de HTML)
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -768,6 +769,7 @@
     document.getElementById('btn-rapidinhas-wrap').appendChild(btnPens);
 
     function pararTudo() {
+      document.body.classList.add('lendo');
       pararIntro();
       audios.forEach(a => { if (a) { a.pause(); a.currentTime = 0; } });
       if (audioP) { audioP.pause(); audioP.currentTime = 0; }
