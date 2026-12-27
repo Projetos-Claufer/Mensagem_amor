@@ -476,36 +476,28 @@
     body.lendo .btn-escrever { opacity: 0.75; pointer-events: auto; }
     body.lendo .btn-escrever:hover { opacity: 1; }
 
-    /* Convite na tela inicial */
+    /* Convite discreto na tela inicial */
     .btn-deixar {
-      display: inline-block;
-      max-width: 100%;
-      text-align: center;
+      font-size: 0.85rem;
+      font-style: italic;
+      color: rgba(245, 230, 211, 0.4);
       text-decoration: none;
-      color: #f5e6d3;
-      font-family: 'Georgia', serif;
-      font-size: 1rem;
-      padding: 0.75rem 1.6rem;
-      border-radius: 50px;
-      border: 1.5px dashed rgba(220, 120, 120, 0.6);
-      background: rgba(220, 120, 120, 0.06);
-      letter-spacing: 0.03em;
-      transition: all 0.3s ease;
-      animation: pulse-border 2.4s ease-in-out infinite;
+      letter-spacing: 0.04em;
+      transition: color 0.3s ease;
     }
-    .btn-deixar:hover { background: rgba(220, 120, 120, 0.15); border-style: solid; }
+    .btn-deixar:hover { color: rgba(245, 230, 211, 0.8); }
     body.lendo .btn-deixar { display: none; }
 
     /* Link para responder, embaixo das Rapidinhas */
     .pens-responder {
-      font-size: 0.9rem;
+      font-size: 0.8rem;
       font-style: italic;
-      color: rgba(245, 230, 211, 0.7);
+      color: rgba(245, 230, 211, 0.35);
       text-decoration: none;
-      border-bottom: 1px dashed rgba(220, 120, 120, 0.5);
-      padding-bottom: 2px;
+      letter-spacing: 0.04em;
+      transition: color 0.3s ease;
     }
-    .pens-responder:hover { color: #f5e6d3; border-bottom-style: solid; }
+    .pens-responder:hover { color: rgba(245, 230, 211, 0.8); }
 
   </style>
 </head>
@@ -528,7 +520,7 @@
 
     <div id="btn-rapidinhas-wrap"></div>
     <div class="choice-btns" id="choice-btns"></div>
-    <a class="btn-deixar" href="escrever.html">✍️ Deixa uma mensagem pra mim 💌</a>
+    <a class="btn-deixar" href="escrever.html">se quiser, me escreve ✍️</a>
 
     <div class="music-controls">
       <button class="skip-btn" id="btn-anterior" onclick="musicaAnterior()" aria-label="Música anterior">⏮</button>
@@ -556,7 +548,7 @@
         <span class="pensamento-counter" id="pensamento-counter"></span>
         <button class="nav-btn" id="btn-next" onclick="navegarPensamento(1)">→</button>
       </div>
-      <a class="pens-responder" href="escrever.html">💌 Responder com uma mensagem</a>
+      <a class="pens-responder" href="escrever.html">responder ✍️</a>
     </div>
   </div>
 
