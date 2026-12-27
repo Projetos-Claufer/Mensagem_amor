@@ -471,49 +471,42 @@
 
     .btn-escrever:hover { opacity: 1; border-color: #dc7878; transform: scale(1.06); }
 
-    /* Balãozinho em cima do botão ✍️ */
-    .balao-escrever {
-      position: fixed;
-      right: 0.8rem;
-      bottom: 5rem;
-      z-index: 50;
-      padding: 0.45rem 0.9rem;
-      border-radius: 16px;
-      background: linear-gradient(135deg, #3a1c20, #2a1a28);
-      border: 1px solid rgba(220, 120, 120, 0.5);
+    /* ✍️ do canto: só aparece com carta ou Rapidinhas abertas */
+    .btn-escrever { opacity: 0; pointer-events: none; }
+    body.lendo .btn-escrever { opacity: 0.75; pointer-events: auto; }
+    body.lendo .btn-escrever:hover { opacity: 1; }
+
+    /* Convite na tela inicial */
+    .btn-deixar {
+      display: inline-block;
+      max-width: 100%;
+      text-align: center;
+      text-decoration: none;
       color: #f5e6d3;
       font-family: 'Georgia', serif;
-      font-size: 0.82rem;
-      font-style: italic;
+      font-size: 1rem;
+      padding: 0.75rem 1.6rem;
+      border-radius: 50px;
+      border: 1.5px dashed rgba(220, 120, 120, 0.6);
+      background: rgba(220, 120, 120, 0.06);
       letter-spacing: 0.03em;
-      white-space: nowrap;
+      transition: all 0.3s ease;
+      animation: pulse-border 2.4s ease-in-out infinite;
+    }
+    .btn-deixar:hover { background: rgba(220, 120, 120, 0.15); border-style: solid; }
+    body.lendo .btn-deixar { display: none; }
+
+    /* Link para responder, embaixo das Rapidinhas */
+    .pens-responder {
+      font-size: 0.9rem;
+      font-style: italic;
+      color: rgba(245, 230, 211, 0.7);
       text-decoration: none;
-      box-shadow: 0 0 14px rgba(220, 120, 120, 0.18);
-      animation: balao-flutua 2.8s ease-in-out infinite;
-      transition: opacity 0.5s ease;
+      border-bottom: 1px dashed rgba(220, 120, 120, 0.5);
+      padding-bottom: 2px;
     }
+    .pens-responder:hover { color: #f5e6d3; border-bottom-style: solid; }
 
-    /* Com uma carta ou as Rapidinhas abertas, o balão some e fica só o ✍️ */
-    body.lendo .balao-escrever { opacity: 0; pointer-events: none; }
-
-    /* Rabinho apontando para a mão */
-    .balao-escrever::after {
-      content: '';
-      position: absolute;
-      right: 1.6rem;
-      bottom: -6px;
-      width: 10px;
-      height: 10px;
-      background: #2a1a28;
-      border-right: 1px solid rgba(220, 120, 120, 0.5);
-      border-bottom: 1px solid rgba(220, 120, 120, 0.5);
-      transform: rotate(45deg);
-    }
-
-    @keyframes balao-flutua {
-      0%, 100% { transform: translateY(0); }
-      50%       { transform: translateY(-4px); }
-    }
   </style>
 </head>
 <body>
@@ -527,7 +520,6 @@
 
   <div class="particles" id="particles"></div>
 
-  <a class="balao-escrever" href="escrever.html">deixa sua mensagem 💌</a>
   <a class="btn-escrever" href="escrever.html" title="Escrever" aria-label="Escrever uma mensagem">✍️</a>
 
   <div class="content">
@@ -536,6 +528,7 @@
 
     <div id="btn-rapidinhas-wrap"></div>
     <div class="choice-btns" id="choice-btns"></div>
+    <a class="btn-deixar" href="escrever.html">✍️ Deixa uma mensagem pra mim 💌</a>
 
     <div class="music-controls">
       <button class="skip-btn" id="btn-anterior" onclick="musicaAnterior()" aria-label="Música anterior">⏮</button>
@@ -563,6 +556,7 @@
         <span class="pensamento-counter" id="pensamento-counter"></span>
         <button class="nav-btn" id="btn-next" onclick="navegarPensamento(1)">→</button>
       </div>
+      <a class="pens-responder" href="escrever.html">💌 Responder com uma mensagem</a>
     </div>
   </div>
 
