@@ -121,11 +121,19 @@
 
   <!-- PIN -->
   <section id="sec-config">
-    <label>PIN (ou código de convite, no primeiro acesso)
-      <input id="cfg-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••" />
-    </label>
-    <p class="hint">Fica salvo só neste aparelho.</p>
-    <button class="btn" id="cfg-salvar">Entrar</button>
+    <div id="login-box" style="display:flex;flex-direction:column;gap:0.9rem">
+      <label>Seu PIN
+        <input id="cfg-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••" />
+      </label>
+      <p class="hint">Primeira vez? Digite o código de convite que você recebeu e depois crie o seu PIN.<br>
+        Já criou? Digite o seu PIN. Cada aparelho pede uma vez e depois lembra.</p>
+      <button class="btn" id="cfg-salvar">Entrar</button>
+    </div>
+
+    <div id="conectado-box" hidden style="text-align:center">
+      <p id="conectado-txt"></p>
+      <button class="btn sec" id="sair" style="margin-top:0.8rem">Sair deste aparelho</button>
+    </div>
 
     <div id="novo-pin-box" hidden>
       <h2 id="novo-pin-titulo">Trocar PIN</h2>
@@ -190,6 +198,19 @@ async function chamar(rota, corpo, tipo = 'application/json') {
   return j;
 }
 
+// Já conectado: esconde o campo de digitar e mostra quem está publicando
+function mostrarConectado(sim) {
+  $('login-box').style.display = sim ? 'none' : 'flex';
+  $('conectado-box').hidden = !sim;
+  $('conectado-txt').textContent = `Conectado com ${SELOS[autor] || ''} neste aparelho`;
+}
+
+$('sair').onclick = () => {
+  if (!confirm('Sair deste aparelho? Para voltar, é só digitar o seu PIN.')) return;
+  localStorage.removeItem(PIN_KEY); localStorage.removeItem(AUTOR_KEY);
+  location.reload();
+};
+
 const aba = nome => document.querySelector(`[data-tab=${nome}]`).click();
 
 // Depois de conferir o PIN: guarda de quem é e, se ainda é o convite, pede um PIN novo
@@ -199,6 +220,7 @@ function aplicarVerificacao(j) {
   mostrarAutor(); carregarListas();
   $('novo-pin-box').hidden = false;
   $('novo-pin-titulo').textContent = j.provisorio ? 'Crie o seu PIN' : 'Trocar PIN';
+  mostrarConectado(!j.provisorio);
   if (j.provisorio) {
     aba('config');
     status('Primeiro acesso: crie o seu PIN abaixo. Só você vai saber.');
@@ -227,13 +249,14 @@ $('novo-pin-salvar').onclick = () => executar($('novo-pin-salvar'), async () => 
   localStorage.setItem(PIN_KEY, pin);
   $('cfg-pin').value = pin; $('novo-pin').value = ''; $('novo-pin2').value = '';
   $('novo-pin-titulo').textContent = 'Trocar PIN';
+  mostrarConectado(true);
   status(`PIN salvo! Já pode publicar ${SELOS[autor]}`, 'ok');
   setTimeout(() => aba('rapidinha'), 1500);
 });
 
 if (!pin) {
   aba('config');
-  status('Primeiro passo: digite o seu PIN ou código de convite.');
+  status('Digite o seu PIN (ou o código de convite, se for a primeira vez).');
 } else {
   chamar('verificar', {}).then(aplicarVerificacao).catch(e => {
     aba('config');
