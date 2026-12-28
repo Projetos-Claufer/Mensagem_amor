@@ -184,7 +184,7 @@ async function rapidinha(req, autor) {
     await enviarArquivo(item.imagem, foto, 'Adiciona foto de rapidinha (escrever)');
   }
   await alterarConteudo(c => c.pensamentos.push(item), 'Nova rapidinha (escrever)');
-  return { ok: true };
+  return { ok: true, data: item.data };
 }
 
 async function carta(req, autor) {
@@ -207,7 +207,7 @@ async function carta(req, autor) {
     if (musica && c.playlist.includes(musica)) nova.musica = musica; // só aceita música que já existe
     c.cartas.push(nova);
   }, `Nova carta (escrever): ${nome}`);
-  return { ok: true };
+  return { ok: true, nome };
 }
 
 // Música chega em partes de até 4 MB (limite de tamanho por pedido da Netlify)

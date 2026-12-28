@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0a0a0a" />
   <meta name="robots" content="noindex" />
   <title>Escrever ❤️</title>
@@ -48,9 +48,24 @@
     .hint { font-size: 0.8rem; color: rgba(245,230,211,0.45); line-height: 1.5; }
     .hint a, .voltar a { color: #dc7878; }
     .voltar { text-align: center; font-size: 0.9rem; }
-    #status { font-size: 0.9rem; line-height: 1.6; min-height: 1.4em; color: rgba(245,230,211,0.8); white-space: pre-line; text-align: center; }
+    /* Aviso fixo no topo, com barra de progresso */
+    #aviso {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      padding: calc(env(safe-area-inset-top) + 0.9rem) 1.2rem 0.9rem;
+      background: rgba(14, 10, 12, 0.97);
+      border-bottom: 1px solid rgba(220,120,120,0.3);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      transform: translateY(-110%);
+      transition: transform 0.35s ease;
+    }
+    #aviso.visivel { transform: translateY(0); }
+    #status { font-size: 0.95rem; line-height: 1.5; color: rgba(245,230,211,0.85); white-space: pre-line; text-align: center; }
     #status.erro { color: #ff8a8a; }
-    #status.ok { color: #8ad7a0; }
+    #status.ok, #status.espera { color: #8ad7a0; }
+    .barra { display: none; height: 6px; max-width: 420px; margin: 0.6rem auto 0; border-radius: 3px;
+      background: rgba(255,255,255,0.08); overflow: hidden; }
+    .barra.ativa { display: block; }
+    .barra div { height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #b45050, #dc7878); transition: width 0.3s ease; }
     .preview { max-width: 100%; max-height: 220px; border-radius: 10px; display: none; align-self: center; }
     .ou { text-align: center; font-size: 0.8rem; color: rgba(245,230,211,0.4); }
     h2 { font-size: 0.9rem; font-weight: normal; color: rgba(245,230,211,0.55); letter-spacing: 0.05em; margin-top: 0.4rem; }
@@ -62,6 +77,10 @@
   </style>
 </head>
 <body>
+<div id="aviso" role="status" aria-live="polite">
+  <p id="status"></p>
+  <div class="barra" id="barra"><div id="barra-fill"></div></div>
+</div>
 <div class="wrap">
   <h1>Escrever <span id="selo"></span></h1>
   <p class="sub" id="sub">O que você publicar aqui aparece no site</p>
@@ -147,7 +166,6 @@
     </div>
   </section>
 
-  <p id="status"></p>
   <p class="voltar"><a href="./">← Voltar para o site</a></p>
 </div>
 
@@ -157,7 +175,18 @@ const PIN_KEY = 'love_escrever_pin';
 const AUTOR_KEY = 'love_escrever_autor';
 const SELOS = { eu: '💙', voce: '💗' };
 const $ = id => document.getElementById(id);
-const status = (msg, tipo = '') => { $('status').textContent = msg; $('status').className = tipo; };
+// Aviso no topo. pct (0–100) mostra a barra; 'ok' some sozinho depois de alguns segundos
+let timerAviso;
+function status(msg, tipo = '', pct = null) {
+  $('status').textContent = msg;
+  $('status').className = tipo;
+  $('aviso').classList.toggle('visivel', !!msg);
+  $('barra').classList.toggle('ativa', pct !== null);
+  if (pct !== null) $('barra-fill').style.width = Math.round(pct) + '%';
+  clearTimeout(timerAviso);
+  if (tipo === 'ok') timerAviso = setTimeout(() => $('aviso').classList.remove('visivel'), 6000);
+}
+$('aviso').onclick = () => { if ($('status').className !== 'espera' && !$('barra').classList.contains('ativa')) $('aviso').classList.remove('visivel'); };
 
 // Link mágico: escrever.html#pin=123456 já salva o PIN
 const doLink = new URLSearchParams(location.hash.slice(1)).get('pin');
@@ -183,19 +212,50 @@ document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
 });
 
 // ───────────── API ─────────────
-async function chamar(rota, corpo, tipo = 'application/json') {
-  if (!pin) throw new Error('digite o PIN na aba 🔑');
-  let r;
-  try {
-    r = await fetch(API + rota, {
-      method: 'POST',
-      headers: { 'Content-Type': tipo, 'X-PIN': pin },
-      body: tipo === 'application/json' ? JSON.stringify(corpo) : corpo
-    });
-  } catch { throw new Error('sem conexão com o servidor, verifique a internet'); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.erro || 'HTTP ' + r.status);
-  return j;
+// aoEnviar(fração 0–1) acompanha o envio, para a barra de progresso
+function chamar(rota, corpo, tipo = 'application/json', aoEnviar = null) {
+  if (!pin) return Promise.reject(new Error('digite o PIN na aba 🔑'));
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', API + rota);
+    x.setRequestHeader('Content-Type', tipo);
+    x.setRequestHeader('X-PIN', pin);
+    if (aoEnviar) x.upload.onprogress = e => { if (e.lengthComputable) aoEnviar(e.loaded / e.total); };
+    x.onload = () => {
+      let j = {};
+      try { j = JSON.parse(x.responseText); } catch {}
+      if (x.status >= 200 && x.status < 300) res(j);
+      else rej(new Error(j.erro || 'HTTP ' + x.status));
+    };
+    x.onerror = () => rej(new Error('sem conexão com o servidor, verifique a internet'));
+    x.send(tipo === 'application/json' ? JSON.stringify(corpo) : corpo);
+  });
+}
+
+// Envia e mostra a % entre 'de' e 'ate'; depois do envio, o servidor salva no site
+function enviarComProgresso(rota, corpo, de, ate) {
+  status(`Enviando... ${de}%`, '', de);
+  return chamar(rota, corpo, 'application/json', f => {
+    const pct = de + f * (ate - de);
+    status(f < 1 ? `Enviando... ${Math.round(pct)}%` : `Salvando no site... ${ate}%`, '', pct);
+  });
+}
+
+// Depois de publicar, confere o site a cada 10 s até aparecer (até ~3 min)
+async function esperarNoSite(apareceu, msgPronto) {
+  status(`${msgPronto}\nAparecendo no site...`, 'espera', 100);
+  for (let i = 0; i < 18; i++) {
+    await new Promise(r => setTimeout(r, 10000));
+    try {
+      const d = await (await fetch('conteudo.json?t=' + Date.now(), { cache: 'no-store' })).json();
+      if (apareceu(d)) {
+        status(`${msgPronto}\nJá está no site ✓`, 'ok');
+        carregarListas();
+        return;
+      }
+    } catch {}
+  }
+  status(`${msgPronto}\nPode levar mais um pouquinho para aparecer no site.`, 'ok');
 }
 
 // Já conectado: esconde o campo de digitar e mostra quem está publicando
@@ -303,7 +363,6 @@ async function executar(btn, fn) {
   finally { btn.disabled = false; }
 }
 
-const AVISO = '\nAparece no site em cerca de 1 minuto.';
 const pronto = () => SELOS[autor] || '❤️';
 
 // ───────────── Rapidinha ─────────────
@@ -311,11 +370,11 @@ $('r-pub').onclick = () => executar($('r-pub'), async () => {
   const texto = $('r-texto').value.trim(), foto = $('r-foto').files[0];
   if (!texto && !foto) throw new Error('escreva um texto ou escolha uma foto');
   const corpo = { texto };
-  if (foto) { status('Preparando a foto...'); corpo.foto = await reduzirFoto(foto); }
-  status('Publicando...');
-  await chamar('rapidinha', corpo);
+  if (foto) { status('Preparando a foto... 5%', '', 5); corpo.foto = await reduzirFoto(foto); }
+  const { data } = await enviarComProgresso('rapidinha', corpo, 10, 90);
   $('r-texto').value = ''; $('r-foto').value = ''; $('r-preview').style.display = 'none';
-  status(`Rapidinha publicada! ${pronto()}` + AVISO, 'ok');
+  esperarNoSite(d => (d.pensamentos || []).some(p => p.data === data && p.autor === autor),
+    `Rapidinha publicada! ${pronto()}`);
 });
 
 // ───────────── Carta ─────────────
@@ -324,11 +383,11 @@ $('c-pub').onclick = () => executar($('c-pub'), async () => {
   if (!nome) throw new Error('dê um nome para o botão da carta');
   if (!texto && !foto) throw new Error('escreva um texto ou escolha uma foto');
   const corpo = { nome, texto, musica: $('c-musica').value };
-  if (foto) { status('Preparando a foto...'); corpo.foto = await reduzirFoto(foto); }
-  status('Publicando...');
-  await chamar('carta', corpo);
+  if (foto) { status('Preparando a foto... 5%', '', 5); corpo.foto = await reduzirFoto(foto); }
+  await enviarComProgresso('carta', corpo, 10, 90);
   $('c-nome').value = ''; $('c-texto').value = ''; $('c-foto').value = ''; $('c-preview').style.display = 'none';
-  status(`Carta publicada! ${pronto()}` + AVISO, 'ok');
+  esperarNoSite(d => (d.cartas || []).some(c => c.nome === nome && c.autor === autor),
+    `Carta publicada! ${pronto()}`);
 });
 
 // ───────────── Música (vai em partes de 4 MB) ─────────────
@@ -339,14 +398,18 @@ $('m-pub').onclick = () => executar($('m-pub'), async () => {
   if (f.size > 15 * 1024 * 1024) throw new Error('arquivo acima de 15 MB');
   const id = crypto.randomUUID();
   const partes = Math.ceil(f.size / PARTE);
+  // 0–85%: envio das partes; 85–100%: o servidor junta e salva no site
+  const mostrar = pct => status(`Enviando música... ${Math.round(pct)}%`, '', pct);
+  mostrar(0);
   for (let n = 0; n < partes; n++) {
-    status(`Enviando ${f.name}... ${Math.round(n / partes * 100)}%`);
-    await chamar(`musica/parte?id=${id}&n=${n}`, f.slice(n * PARTE, (n + 1) * PARTE), 'application/octet-stream');
+    const parte = f.slice(n * PARTE, (n + 1) * PARTE);
+    await chamar(`musica/parte?id=${id}&n=${n}`, parte, 'application/octet-stream',
+      fr => mostrar((n * PARTE + fr * parte.size) / f.size * 85));
   }
-  status('Finalizando...');
-  await chamar('musica/fim', { id, partes, nome: f.name });
+  status('Salvando no site... 90%', '', 90);
+  const { path } = await chamar('musica/fim', { id, partes, nome: f.name });
   $('m-arquivo').value = '';
-  status(`Música adicionada à playlist! ${pronto()}` + AVISO, 'ok');
+  esperarNoSite(d => (d.playlist || []).includes(path), `Música adicionada! ${pronto()}`);
 });
 
 // ───────────── O que já está publicado (lido do site) ─────────────
@@ -377,10 +440,12 @@ function carregarListas() {
     document.querySelectorAll('[data-tipo]').forEach(b => b.onclick = () => {
       if (!confirm('Apagar do site?')) return;
       executar(b, async () => {
-        status('Apagando...');
-        await chamar('apagar', { tipo: b.dataset.tipo, chave: b.dataset.chave });
+        status('Apagando...', '', 50);
+        const { tipo, chave } = b.dataset;
+        await chamar('apagar', { tipo, chave });
         b.parentElement.remove();
-        status('Apagado. Some do site em cerca de 1 minuto.', 'ok');
+        const chaveDe = { pensamentos: x => x.data, cartas: x => x.nome, playlist: x => x }[tipo];
+        esperarNoSite(d => !(d[tipo] || []).some(x => chaveDe(x) === chave), 'Apagado.');
       });
     });
   }).catch(() => {});
