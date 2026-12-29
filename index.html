@@ -477,16 +477,31 @@
     body.lendo .btn-escrever:hover { opacity: 1; }
 
     /* Convite discreto na tela inicial */
-    .btn-deixar {
+    .convite {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .convite-frase {
       font-size: 0.85rem;
       font-style: italic;
       color: rgba(245, 230, 211, 0.4);
-      text-decoration: none;
       letter-spacing: 0.04em;
-      transition: color 0.3s ease;
     }
-    .btn-deixar:hover { color: rgba(245, 230, 211, 0.8); }
-    body.lendo .btn-deixar { display: none; }
+    /* Mesmo estilo dos botões das cartas, um pouco menor */
+    .btn-deixar {
+      text-decoration: none;
+      color: rgba(245, 230, 211, 0.75);
+      font-family: 'Georgia', serif;
+      font-size: 0.9rem;
+      padding: 0.5rem 1.3rem;
+      border-radius: 50px;
+      border: 1px solid rgba(220, 120, 120, 0.35);
+      transition: all 0.3s ease;
+    }
+    .btn-deixar:hover { border-color: rgba(220, 120, 120, 0.8); color: #f5e6d3; }
+    body.lendo .convite { display: none; }
 
 
   </style>
@@ -510,7 +525,10 @@
 
     <div id="btn-rapidinhas-wrap"></div>
     <div class="choice-btns" id="choice-btns"></div>
-    <a class="btn-deixar" href="escrever.html">O Caixeiro também recebe cartas ✍️</a>
+    <div class="convite">
+      <span class="convite-frase">O Caixeiro também recebe cartas</span>
+      <a class="btn-deixar" href="escrever.html">✍️ Escrever uma</a>
+    </div>
 
     <div class="music-controls">
       <button class="skip-btn" id="btn-anterior" onclick="musicaAnterior()" aria-label="Música anterior">⏮</button>
