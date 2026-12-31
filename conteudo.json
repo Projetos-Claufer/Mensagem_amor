@@ -102,9 +102,11 @@
     "Funky Player.mp3",
     "Christopher Cross - Sailing Remastered Official Lyric Video.mp3",
     "musicas/radiohead-fake-plastic-trees.mp3",
-    "musicas/pitty-equalize.mp3"
+    "musicas/pitty-equalize.mp3",
+    "musicas/kings-of-leon-use-somebody-lyrics.mp3"
   ],
   "autores_musicas": {
-    "musicas/pitty-equalize.mp3": "eu"
+    "musicas/pitty-equalize.mp3": "eu",
+    "musicas/kings-of-leon-use-somebody-lyrics.mp3": "eu"
   }
 }
