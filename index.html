@@ -618,7 +618,11 @@
       return a;
     }
 
-    const audioIntro = criarAudio("Billy Paul - Me and Mrs. Jones Official Audio.mp3", true);
+    // Música da entrada: sorteada da playlist a cada visita
+    const musicaIntro = PLAYLIST.length
+      ? PLAYLIST[Math.floor(Math.random() * PLAYLIST.length)]
+      : "Billy Paul - Me and Mrs. Jones Official Audio.mp3";
+    const audioIntro = criarAudio(musicaIntro, true);
 
     function entrar() {
       const entrada = document.getElementById('entrada');
