@@ -103,10 +103,12 @@
     "Christopher Cross - Sailing Remastered Official Lyric Video.mp3",
     "musicas/radiohead-fake-plastic-trees.mp3",
     "musicas/pitty-equalize.mp3",
-    "musicas/kings-of-leon-use-somebody-lyrics.mp3"
+    "musicas/kings-of-leon-use-somebody-lyrics.mp3",
+    "musicas/enrique-iglesias-heartbeat-ft-nicole-scherzinger.mp3"
   ],
   "autores_musicas": {
     "musicas/pitty-equalize.mp3": "eu",
-    "musicas/kings-of-leon-use-somebody-lyrics.mp3": "eu"
+    "musicas/kings-of-leon-use-somebody-lyrics.mp3": "eu",
+    "musicas/enrique-iglesias-heartbeat-ft-nicole-scherzinger.mp3": "eu"
   }
 }
