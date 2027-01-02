@@ -107,7 +107,8 @@
     "musicas/enrique-iglesias-heartbeat-ft-nicole-scherzinger.mp3",
     "musicas/bryan-ferry-slave-to-love-hq-audio.mp3",
     "musicas/crowded-house-dont-dream-its-over-audio-remastered-hq.mp3",
-    "musicas/ed-sheeran-photograph-official-lyric-video.mp3"
+    "musicas/ed-sheeran-photograph-official-lyric-video.mp3",
+    "musicas/here-without-you.mp3"
   ],
   "autores_musicas": {
     "musicas/pitty-equalize.mp3": "eu",
@@ -115,6 +116,7 @@
     "musicas/enrique-iglesias-heartbeat-ft-nicole-scherzinger.mp3": "eu",
     "musicas/bryan-ferry-slave-to-love-hq-audio.mp3": "eu",
     "musicas/crowded-house-dont-dream-its-over-audio-remastered-hq.mp3": "eu",
-    "musicas/ed-sheeran-photograph-official-lyric-video.mp3": "eu"
+    "musicas/ed-sheeran-photograph-official-lyric-video.mp3": "eu",
+    "musicas/here-without-you.mp3": "eu"
   }
 }
