@@ -587,6 +587,24 @@
   const AUTORES_MUSICAS = dados.autores_musicas || {};
   const selo = autor => SELOS[autor || 'eu'] || '';
 
+  // Registro de acesso (só o dono vê, na aba 🔑 do ✍️). Cada aparelho tem um código aleatório.
+  function registrar(evento, detalhe) {
+    if (location.hostname !== 'projetos-claufer.github.io') return;
+    try {
+      let id = localStorage.getItem('love_aparelho');
+      if (!id) {
+        id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).toLowerCase();
+        localStorage.setItem('love_aparelho', id);
+      }
+      const corpo = JSON.stringify({ id, evento, ...(detalhe && { detalhe }) });
+      const url = 'https://mensagem-amor-api.netlify.app/api/visita';
+      if (!(navigator.sendBeacon && navigator.sendBeacon(url, corpo))) {
+        fetch(url, { method: 'POST', body: corpo, keepalive: true, mode: 'no-cors' }).catch(() => {});
+      }
+    } catch {}
+  }
+  registrar('abriu');
+
   // Textos vão para a página como texto puro (nada de HTML)
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -787,6 +805,7 @@
       btnEl.classList.add('active');
 
       const carta = CARTAS[index];
+      registrar('carta', carta.nome);
 
       if (carta.imagem) {
         letter.innerHTML = `<img src="${esc(carta.imagem)}" alt="${esc(carta.nome)}" class="carta-img" />`;
@@ -816,6 +835,7 @@
       pararTudo();
       currentMode = 'pensamentos';
       btnEl.classList.add('active');
+      registrar('rapidinhas');
       pensIndex = 0;
 
       pensBox.style.display = 'flex';

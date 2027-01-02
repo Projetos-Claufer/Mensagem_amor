@@ -14,6 +14,10 @@
 //   GITHUB_TOKEN  token fine-grained, só Mensagem_amor, Contents: Read and write
 //   REPO          opcional (padrão Projetos-Claufer/Mensagem_amor)
 //   BRANCH        opcional (padrão main)
+//
+// Acessos: o site chama /api/visita (sem PIN) ao abrir a página, as rapidinhas
+// ou uma carta. Fica no Blobs (chaves "visitas" e "aparelhos-donos") e só o
+// dono (PIN 'eu') vê em /api/acessos, na aba 🔑 do escrever.html.
 // =======================================================
 import { getStore } from '@netlify/blobs';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -41,7 +45,7 @@ function cors(req) {
   const o = req.headers.get('origin');
   return {
     'Access-Control-Allow-Origin': ORIGENS.includes(o) ? o : ORIGENS[0],
-    'Access-Control-Allow-Headers': 'Content-Type, X-PIN',
+    'Access-Control-Allow-Headers': 'Content-Type, X-PIN, X-Aparelho',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin'
@@ -286,11 +290,83 @@ async function trocarPin(req, store, autor, pins) {
   return { ok: true };
 }
 
-async function verificar(autor, pins) {
+async function verificar(req, store, autor, pins) {
   const r = await gh(`conteudo.json?ref=${BRANCH}`);
   if (r.status === 401) throw new Erro(502, 'o token do GitHub no servidor é inválido ou expirou');
   if (!r.ok) throw new Erro(502, `o servidor não tem acesso ao repositório (HTTP ${r.status})`);
+  await marcarAparelho(store, req.headers.get('x-aparelho'), autor);
   return { ok: true, autor, provisorio: !pins[autor] };
+}
+
+// ───────────── Acessos (só o dono do site vê) ─────────────
+// Cada aparelho tem um código aleatório guardado no navegador (love_aparelho).
+// Aparelhos onde alguém entrou com PIN ficam marcados como 'eu' ou 'voce';
+// os do dono não aparecem na lista de acessos.
+const MAX_APARELHOS = 100;
+const MAX_EVENTOS = 30;
+const idValido = id => typeof id === 'string' && /^[a-z0-9-]{8,40}$/.test(id);
+
+async function marcarAparelho(store, id, autor) {
+  if (!idValido(id)) return;
+  const donos = (await store.get('aparelhos-donos', { type: 'json' })) || {};
+  if (donos[id] === autor) return;
+  await store.setJSON('aparelhos-donos', { ...donos, [id]: autor });
+}
+
+function descreverAparelho(ua = '') {
+  const so = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
+    : /Windows/.test(ua) ? 'Windows' : /Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'aparelho';
+  const nav = /Instagram/.test(ua) ? 'Instagram' : /WhatsApp/.test(ua) ? 'WhatsApp' : /FBAN|FBAV/.test(ua) ? 'Facebook'
+    : /EdgA?\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung' : /CriOS|Chrome\//.test(ua) ? 'Chrome'
+    : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : '';
+  return nav ? `${so} · ${nav}` : so;
+}
+
+// Chamado pelo site (sem PIN) quando alguém abre a página, as rapidinhas ou uma carta
+async function visita(req, store, context) {
+  let corpo;
+  try { corpo = JSON.parse(await req.text()); } catch { return; }
+  const { id, evento } = corpo || {};
+  if (!idValido(id) || !['abriu', 'rapidinhas', 'carta'].includes(evento)) return;
+  const detalhe = typeof corpo.detalhe === 'string' ? corpo.detalhe.slice(0, 60) : '';
+
+  const visitas = (await store.get('visitas', { type: 'json' })) || {};
+  const geo = context.geo || {};
+  const local = [geo.city, geo.subdivision?.code, geo.country?.code].filter(Boolean).join(', ');
+  const quando = agora();
+  const a = visitas[id] ||= { primeira: quando, vezes: 0, eventos: [] };
+  a.ultima = quando;
+  a.aparelho = descreverAparelho(req.headers.get('user-agent') || '');
+  if (local) a.local = local;
+  if (evento === 'abriu') a.vezes++;
+  a.eventos.push({ quando, evento, ...(detalhe && { detalhe }) });
+  a.eventos = a.eventos.slice(-MAX_EVENTOS);
+
+  // Guarda só os aparelhos mais recentes
+  const ids = Object.keys(visitas);
+  if (ids.length > MAX_APARELHOS) {
+    ids.sort((x, y) => visitas[x].ultima.localeCompare(visitas[y].ultima))
+      .slice(0, ids.length - MAX_APARELHOS).forEach(x => delete visitas[x]);
+  }
+  await store.setJSON('visitas', visitas);
+}
+
+async function acessos(store) {
+  const visitas = (await store.get('visitas', { type: 'json' })) || {};
+  const donos = (await store.get('aparelhos-donos', { type: 'json' })) || {};
+  const lista = Object.entries(visitas)
+    .filter(([id]) => donos[id] !== 'eu')
+    .map(([id, v]) => ({ id, ...v, dela: donos[id] === 'voce' }))
+    .sort((x, y) => y.ultima.localeCompare(x.ultima));
+  return { ok: true, acessos: lista };
+}
+
+// "Fui eu": marca um aparelho da lista como do dono, e ele some dos acessos
+async function fuiEu(req, store) {
+  const { id } = await lerJson(req);
+  if (!idValido(id)) throw new Erro(400, 'pedido inválido');
+  await marcarAparelho(store, id, 'eu');
+  return { ok: true };
 }
 
 // ───────────── Entrada ─────────────
@@ -303,6 +379,12 @@ export default async (req, context) => {
   const ip = context.ip || 'desconhecido';
 
   try {
+    // Registro de visita: não precisa de PIN e não responde nada
+    if (rota === 'visita') {
+      await visita(req, store, context).catch(e => console.error(e));
+      return new Response(null, { status: 204, headers: cors(req) });
+    }
+
     const falhas = await lerFalhas(store);
     if ((falhas.ips[ip] || 0) >= MAX_FALHAS_IP || falhas.total >= MAX_FALHAS_TOTAL) {
       return responder(req, 429, { erro: 'muitas tentativas com PIN errado, tente de novo em 1 hora' });
@@ -316,7 +398,13 @@ export default async (req, context) => {
 
     let resultado;
     switch (rota) {
-      case 'verificar':     resultado = await verificar(autor, pins); break;
+      case 'verificar':     resultado = await verificar(req, store, autor, pins); break;
+      case 'acessos':
+        if (autor !== 'eu') return responder(req, 403, { erro: 'só o dono do site vê os acessos' });
+        resultado = await acessos(store); break;
+      case 'fui-eu':
+        if (autor !== 'eu') return responder(req, 403, { erro: 'só o dono do site vê os acessos' });
+        resultado = await fuiEu(req, store); break;
       case 'trocar-pin':    resultado = await trocarPin(req, store, autor, pins); break;
       case 'rapidinha':     resultado = await rapidinha(req, autor); break;
       case 'carta':         resultado = await carta(req, autor); break;

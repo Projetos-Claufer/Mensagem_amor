@@ -37,6 +37,13 @@
     input[type=file] { padding: 0.5rem; font-size: 0.9rem; }
     #novo-pin-box { display: flex; flex-direction: column; gap: 0.9rem; border-top: 1px solid rgba(220,120,120,0.15); padding-top: 1rem; }
     #novo-pin-box[hidden] { display: none; }
+    #acessos-box { display: flex; flex-direction: column; gap: 0.9rem; border-top: 1px solid rgba(220,120,120,0.15); padding-top: 1rem; }
+    #acessos-box[hidden] { display: none; }
+    .acesso { border: 1px solid rgba(220,120,120,0.18); border-radius: 10px; padding: 0.7rem 0.8rem; font-size: 0.85rem; line-height: 1.45; }
+    .acesso b { font-weight: 600; }
+    .acesso .meta { opacity: 0.6; font-size: 0.78rem; }
+    .acesso .evs { margin-top: 0.4rem; opacity: 0.75; font-size: 0.78rem; }
+    .acesso .fui { float: right; background: none; border: 1px solid rgba(220,120,120,0.35); color: inherit; border-radius: 999px; font-size: 0.72rem; padding: 0.15rem 0.6rem; cursor: pointer; }
     #cfg-pin, #novo-pin, #novo-pin2 { font-size: 1.4rem; letter-spacing: 0.4em; text-align: center; }
     .btn {
       background: linear-gradient(135deg, rgba(180,80,80,0.35), rgba(100,60,100,0.4));
@@ -164,6 +171,15 @@
       </label>
       <button class="btn" id="novo-pin-salvar">Salvar novo PIN</button>
     </div>
+
+    <!-- Só aparece para o dono do site (💙) -->
+    <div id="acessos-box" hidden>
+      <h2>👀 Quem abriu o site</h2>
+      <p class="hint">Só você vê esta lista. Os aparelhos em que você entrou aqui com o seu PIN não aparecem.
+        Se algum da lista for seu, toque em "fui eu".</p>
+      <div id="acessos-lista"></div>
+      <button class="btn sec" id="acessos-atualizar">Atualizar</button>
+    </div>
   </section>
 
   <p class="voltar"><a href="./">← Voltar para o site</a></p>
@@ -212,6 +228,16 @@ document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
 });
 
 // ───────────── API ─────────────
+// Código aleatório deste aparelho (o mesmo que o site usa no registro de acessos)
+function aparelho() {
+  let id = localStorage.getItem('love_aparelho');
+  if (!id) {
+    id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).toLowerCase();
+    localStorage.setItem('love_aparelho', id);
+  }
+  return id;
+}
+
 // aoEnviar(fração 0–1) acompanha o envio, para a barra de progresso
 function chamar(rota, corpo, tipo = 'application/json', aoEnviar = null) {
   if (!pin) return Promise.reject(new Error('digite o PIN na aba 🔑'));
@@ -220,6 +246,7 @@ function chamar(rota, corpo, tipo = 'application/json', aoEnviar = null) {
     x.open('POST', API + rota);
     x.setRequestHeader('Content-Type', tipo);
     x.setRequestHeader('X-PIN', pin);
+    x.setRequestHeader('X-Aparelho', aparelho());
     if (aoEnviar) x.upload.onprogress = e => { if (e.lengthComputable) aoEnviar(e.loaded / e.total); };
     x.onload = () => {
       let j = {};
@@ -281,6 +308,8 @@ function aplicarVerificacao(j) {
   $('novo-pin-box').hidden = false;
   $('novo-pin-titulo').textContent = j.provisorio ? 'Crie o seu PIN' : 'Trocar PIN';
   mostrarConectado(!j.provisorio);
+  $('acessos-box').hidden = autor !== 'eu';
+  if (autor === 'eu') carregarAcessos();
   if (j.provisorio) {
     aba('config');
     status('Primeiro acesso: crie o seu PIN abaixo. Só você vai saber.');
@@ -418,6 +447,33 @@ const nomeMusica = m => decodeURIComponent(m.split('/').pop()).replace(/\.mp3$/i
 const vazio = '<div class="item"><span>Nada ainda.</span></div>';
 const linha = (texto, tipo, chave) => `<div class="item"><span>${texto}</span>
   <button title="Apagar" data-tipo="${tipo}" data-chave="${esc(chave)}">✕</button></div>`;
+
+// ───────────── Acessos (só o dono) ─────────────
+const dataBR = s => { const [d, h] = s.split('T'); const [a, m, dia] = d.split('-'); return `${dia}/${m} ${h.slice(0, 5)}`; };
+const NOME_EVENTO = { abriu: 'abriu o site', rapidinhas: 'viu as rapidinhas', carta: 'abriu a carta' };
+
+function carregarAcessos() {
+  $('acessos-lista').innerHTML = '<div class="acesso meta">Carregando...</div>';
+  chamar('acessos', {}).then(({ acessos }) => {
+    $('acessos-lista').innerHTML = acessos.length ? acessos.map(a => `
+      <div class="acesso">
+        <button class="fui" data-id="${esc(a.id)}">fui eu</button>
+        <b>${a.dela ? '💗 Aparelho dela' : 'Outro aparelho'}</b> · ${esc(a.aparelho || '')}<br>
+        <span class="meta">${a.local ? esc(a.local) + ' · ' : ''}${a.vezes} ${a.vezes === 1 ? 'vez' : 'vezes'} ·
+          última ${dataBR(a.ultima)} · primeira ${dataBR(a.primeira)}</span>
+        <div class="evs">${a.eventos.slice(-5).reverse().map(e =>
+          `${dataBR(e.quando)} — ${NOME_EVENTO[e.evento] || esc(e.evento)}${e.detalhe ? ' "' + esc(e.detalhe) + '"' : ''}`).join('<br>')}</div>
+      </div>`).join('')
+      : '<div class="acesso meta">Ninguém além de você abriu o site ainda.</div>';
+  }).catch(e => { $('acessos-lista').innerHTML = `<div class="acesso meta">Erro: ${esc(e.message)}</div>`; });
+}
+
+$('acessos-atualizar').onclick = carregarAcessos;
+$('acessos-lista').onclick = e => {
+  const b = e.target.closest('.fui');
+  if (!b || !confirm('Esse aparelho é seu? Ele some desta lista.')) return;
+  executar(b, async () => { await chamar('fui-eu', { id: b.dataset.id }); carregarAcessos(); });
+};
 
 function carregarListas() {
   fetch('conteudo.json', { cache: 'no-store' }).then(r => r.json()).then(d => {
